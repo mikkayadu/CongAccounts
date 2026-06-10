@@ -37,11 +37,21 @@ export class CollectionsService {
     return this.prisma.collection.findMany({
       where: { monthYear },
       orderBy: { date: 'asc' },
+      include: { depositItems: { select: { depositId: true } } },
     });
   }
 
-  // Parses DD/MM/YYYY into a Date
+  async remove(id: string) {
+    await this.prisma.depositItem.deleteMany({ where: { collectionId: id } });
+    return this.prisma.collection.delete({ where: { id } });
+  }
+
+  // Accepts DD/MM/YYYY or YYYY-MM-DD (HTML date input)
   private parseDate(str: string): Date {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(str)) {
+      const [yyyy, mm, dd] = str.split('-').map(Number);
+      return new Date(yyyy, mm - 1, dd);
+    }
     const [dd, mm, yyyy] = str.split('/').map(Number);
     return new Date(yyyy, mm - 1, dd);
   }

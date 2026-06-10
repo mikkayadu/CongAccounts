@@ -1,6 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { MediaService } from './media.service';
 import { PdfParserService } from './pdf-parser.service';
 import {
   CompletedExpenditure,
@@ -19,12 +18,10 @@ export class BankStatementService {
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly media: MediaService,
     private readonly parser: PdfParserService,
   ) {}
 
-  async downloadAndParse(mediaId: string): Promise<ParsedStatement> {
-    const buffer = await this.media.download(mediaId);
+  async parseStatement(buffer: Buffer): Promise<ParsedStatement> {
     return this.parser.parse(buffer);
   }
 
@@ -66,6 +63,28 @@ export class BankStatementService {
     }
 
     return { matched, unmatched };
+  }
+
+  /** Attaches collection details to matches so the UI can display them */
+  async describeMatches(matched: MatchedLodgement[]) {
+    const allIds = matched.flatMap(m => m.collectionIds);
+    const collections = await this.prisma.collection.findMany({ where: { id: { in: allIds } } });
+    const byId = new Map(collections.map(c => [c.id, c]));
+
+    return matched.map(m => ({
+      lodgement: m.lodgement,
+      collectionIds: m.collectionIds,
+      collections: m.collectionIds
+        .map(id => byId.get(id))
+        .filter(Boolean)
+        .map(c => ({
+          id: c!.id,
+          date: c!.date,
+          ww: Number(c!.wwAmount),
+          lc: Number(c!.lcAmount),
+        }))
+        .sort((a, b) => a.date.getTime() - b.date.getTime()),
+    }));
   }
 
   async saveDepositsAndExpenditures(

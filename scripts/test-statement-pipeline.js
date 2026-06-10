@@ -12,19 +12,21 @@ const { BankStatementService } = require('../dist/src/bank-statement/bank-statem
 const STATEMENT = 'C:/Users/michael.adu-gyamfi/Documents/Accounts/April 2026/April 2026 Congregation Bank Statement.pdf';
 const MONTH = '2026-04';
 
-// Mock weekly collections: each Fri+Sun pair sums to one bank lodgement
-// 162.00 = 70 + 92 · 194.00 = 90 + 104 · 289.50 = 140.50 + 149 · 365.00 = 165 + 200
+// Mock weekly collections with realistic chronology:
+// - Late-March week (carryover, monthYear 2026-03) + first April week → both deposited 10-APR
+// - Each later week deposited after its collections
+// 194.00 = 90 + 104 (Mar 27/29) · 162.00 = 70 + 92 (Apr 3/5)
+// 289.50 = 140.50 + 149 (Apr 10/12, deposited 13-APR) · 365.00 = 165 + 200 (Apr 17/19, deposited 21-APR)
 const mockCollections = [
-  { date: '2026-04-03', ww: 0,    lc: 70.00 },
-  { date: '2026-04-05', ww: 0,    lc: 92.00 },
-  { date: '2026-04-10', ww: 1.50, lc: 88.50 },
-  { date: '2026-04-12', ww: 0,    lc: 104.00 },
-  { date: '2026-04-17', ww: 0,    lc: 140.50 },
-  { date: '2026-04-19', ww: 0,    lc: 149.00 },
-  { date: '2026-04-24', ww: 0,    lc: 165.00 },
-  { date: '2026-04-26', ww: 0,    lc: 200.00 },
+  { date: '2026-03-27', ww: 0,    lc: 90.00,  monthYear: '2026-03' },
+  { date: '2026-03-29', ww: 1.50, lc: 102.50, monthYear: '2026-03' },
+  { date: '2026-04-03', ww: 0,    lc: 70.00,  monthYear: '2026-04' },
+  { date: '2026-04-05', ww: 0,    lc: 92.00,  monthYear: '2026-04' },
+  { date: '2026-04-10', ww: 0,    lc: 140.50, monthYear: '2026-04' },
+  { date: '2026-04-12', ww: 0,    lc: 149.00, monthYear: '2026-04' },
+  { date: '2026-04-17', ww: 0,    lc: 165.00, monthYear: '2026-04' },
+  { date: '2026-04-19', ww: 0,    lc: 200.00, monthYear: '2026-04' },
 ];
-// Note: week 2 = 1.50 + 88.50 + 104 = 194.00 ✓ (WW included in deposit sum)
 
 async function main() {
   const prisma = new PrismaService();
@@ -47,13 +49,18 @@ async function main() {
       update: { wwBoxesCollected: 2.10 },
     });
 
-    // ── Seed April collections ──
+    // ── Clean late-March carryover mocks from any previous run ──
+    await prisma.collection.deleteMany({
+      where: { monthYear: '2026-03', date: { gte: new Date('2026-03-27') } },
+    });
+
+    // ── Seed collections (incl. late-March carryover week) ──
     for (const c of mockCollections) {
       await prisma.collection.create({
-        data: { date: new Date(c.date), wwAmount: c.ww, lcAmount: c.lc, monthYear: MONTH },
+        data: { date: new Date(c.date), wwAmount: c.ww, lcAmount: c.lc, monthYear: c.monthYear },
       });
     }
-    console.log(`Seeded ${mockCollections.length} April collections\n`);
+    console.log(`Seeded ${mockCollections.length} collections (2 late-March carryover + 6 April)\n`);
 
     // ── Parse the real statement ──
     const statement = await parser.parse(fs.readFileSync(STATEMENT));
@@ -89,6 +96,9 @@ async function main() {
     await prisma.deposit.deleteMany({ where: { monthYear: MONTH } });
     await prisma.expenditure.deleteMany({ where: { monthYear: MONTH } });
     await prisma.collection.deleteMany({ where: { monthYear: MONTH } });
+    await prisma.collection.deleteMany({
+      where: { monthYear: '2026-03', date: { gte: new Date('2026-03-27') } },
+    });
     await prisma.month.deleteMany({ where: { monthYear: MONTH } });
     await prisma.$disconnect();
     console.log('\n(test data cleaned up)');

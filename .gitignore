@@ -25,6 +25,9 @@ pnpm-debug.log*
 # Testing / coverage
 coverage/
 
+# Scratch / temp output
+/tmp/
+
 # OS files
 .DS_Store
 Thumbs.db

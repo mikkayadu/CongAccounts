@@ -1,0 +1,88 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// One row per meeting day (Friday or Sunday)
+model Collection {
+  id        String   @id @default(uuid())
+  date      DateTime @db.Date       // the actual meeting date
+  wwAmount  Decimal  @db.Decimal(10, 2) @default(0)
+  lcAmount  Decimal  @db.Decimal(10, 2) @default(0)
+  monthYear String                  // "2026-03" — the reporting month this belongs to
+  isPrevMonth Boolean @default(false) // true when date is from previous month (shown as e.g. (27))
+  createdAt DateTime @default(now())
+
+  depositItems DepositItem[]
+
+  @@map("collections")
+}
+
+// One row per bank lodgement (one per week deposited)
+model Deposit {
+  id          String   @id @default(uuid())
+  depositDate DateTime @db.Date       // date from bank statement
+  amount      Decimal  @db.Decimal(10, 2)
+  monthYear   String                  // "2026-03"
+  createdAt   DateTime @default(now())
+
+  items DepositItem[]
+
+  @@map("deposits")
+}
+
+// Links a deposit to the collection dates it covers
+model DepositItem {
+  id           String     @id @default(uuid())
+  deposit      Deposit    @relation(fields: [depositId], references: [id])
+  depositId    String
+  collection   Collection @relation(fields: [collectionId], references: [id])
+  collectionId String
+
+  @@unique([depositId, collectionId])
+  @@map("deposit_items")
+}
+
+// Bank withdrawals explained by the user (expenditures on the Accounts Sheet)
+model Expenditure {
+  id          String          @id @default(uuid())
+  date        DateTime        @db.Date
+  amount      Decimal         @db.Decimal(10, 2)
+  description String
+  type        ExpenditureType
+  monthYear   String
+  createdAt   DateTime        @default(now())
+
+  @@map("expenditures")
+}
+
+enum ExpenditureType {
+  CONGREGATION  // normal congregation expenses (TC = E)
+  WW_FORWARD    // combined WW boxes + resolved donation forwarded to branch
+  BANK_CHARGE   // bank fees
+}
+
+// Monthly summary and carry-forward state
+model Month {
+  id                   String   @id @default(uuid())
+  monthYear            String   @unique // "2026-03"
+  openingBalance       Decimal  @db.Decimal(10, 2) @default(0)
+  // WW boxes collected THIS month → carried forward to next month's disbursements
+  wwBoxesCollected     Decimal  @db.Decimal(10, 2) @default(0)
+  // The resolved monthly donation amount (default 588, rarely changes)
+  resolvedDonation     Decimal  @db.Decimal(10, 2) @default(588)
+  // WW boxes from PREVIOUS month — will appear in this month's Other Disbursements
+  prevMonthWwBoxes     Decimal  @db.Decimal(10, 2) @default(0)
+  // Resolved donation from previous month — appears in this month's Congregation Expenditures
+  prevMonthResolved    Decimal  @db.Decimal(10, 2) @default(588)
+  bankStatementUploaded Boolean @default(false)
+  closingBalance       Decimal? @db.Decimal(10, 2)
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  @@map("months")
+}

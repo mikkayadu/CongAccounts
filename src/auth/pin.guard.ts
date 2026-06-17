@@ -17,6 +17,7 @@ export class PinGuard implements CanActivate {
     if (!pin) return true; // no PIN configured (local dev) — allow
 
     const req = context.switchToHttp().getRequest();
+    if (req.url === '/api/health') return true;
     if (req.headers['x-app-pin'] === pin) return true;
 
     throw new UnauthorizedException('Invalid PIN');

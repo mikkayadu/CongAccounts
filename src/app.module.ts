@@ -1,8 +1,16 @@
-import { Module } from '@nestjs/common';
+import { Controller, Get, Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { ConfigModule } from '@nestjs/config';
 import { ServeStaticModule } from '@nestjs/serve-static';
 import { join } from 'path';
+
+@Controller('api')
+class HealthController {
+  @Get('health')
+  check() {
+    return { status: 'ok' };
+  }
+}
 import { PrismaModule } from './prisma/prisma.module';
 import { CollectionsModule } from './collections/collections.module';
 import { BankStatementModule } from './bank-statement/bank-statement.module';
@@ -24,6 +32,7 @@ import { PinGuard } from './auth/pin.guard';
     PdfGenerationModule,
     DevModule,
   ],
+  controllers: [HealthController],
   providers: [{ provide: APP_GUARD, useClass: PinGuard }],
 })
 export class AppModule {}
